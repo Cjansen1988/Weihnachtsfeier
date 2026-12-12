@@ -115,6 +115,16 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-o
 textarea.search{resize:vertical;min-height:110px}
 .adm h2{font-size:22px;margin:22px 0 8px}
 .lnk{color:var(--gold-lt);font-weight:600}
+.live{background:#fff;border:2px solid var(--line);border-radius:14px;padding:14px 14px 4px;margin-bottom:10px}
+.live .tot{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:6px}
+.live .tot b{font-family:var(--display);font-weight:400;font-size:30px;color:var(--red)}
+.live .q{font-weight:700;font-size:15px;margin:14px 0 6px;line-height:1.25}
+.live .r{display:grid;grid-template-columns:minmax(0,1fr) 34px;gap:2px 10px;align-items:center;margin-bottom:6px;font-size:15px}
+.live .r .bar{grid-column:1/-1;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.live .r .bar i{display:block;height:100%;background:var(--red);border-radius:3px}
+.live .r.first .bar i{background:var(--gold)}
+.live .r .c{text-align:right;font-weight:700}
+.live .none{color:var(--muted);font-size:15px;margin-bottom:10px}
 @media (prefers-reduced-motion:reduce){.pop .spot,.pop .cup,.pop .winner,.pop .runners{animation:none}}
 </style>
 </head>
@@ -451,6 +461,9 @@ function renderAdmin(msg) {
     ${header("Spieler verwalten")}
     <main class="wrap adm">
       ${demo ? `<p class="note">Demo-Modus: Änderungen gelten nur auf diesem Gerät.</p>` : ""}
+      <h2>Zwischenstand</h2>
+      <div class="live" id="live">Lade …</div>
+      <button class="mini" id="reload" style="width:100%">Aktualisieren</button>
       <h2>Namen hinzufügen</h2>
       <textarea class="search" id="names" placeholder="Ein Name pro Zeile"></textarea>
       <button class="btn" id="add" style="width:100%">Hinzufügen</button>
@@ -465,6 +478,26 @@ function renderAdmin(msg) {
       <div class="nav"><button class="btn ghost" id="toRes">Zur Auswertung</button></div>
     </main>`;
   const err = t => { document.getElementById("err").textContent = t; };
+  async function loadLive() {
+    const box = document.getElementById("live");
+    box.textContent = "Lade …";
+    try {
+      const docs = await store.all();
+      box.innerHTML = `<div class="tot"><span>Bisher abgestimmt</span><b>${docs.length}</b></div>` +
+        CONFIG.categories.map(c => {
+          const counts = {};
+          docs.forEach(d => { const v = d.votes && d.votes[c.id]; if (v) counts[v] = (counts[v] || 0) + 1; });
+          const top = Object.keys(counts).map(id => ({ p: byId(CONFIG.players, id), n: counts[id] }))
+            .filter(x => x.p).sort((a, b) => b.n - a.n || a.p.name.localeCompare(b.p.name, "de")).slice(0, 3);
+          const max = top.length ? top[0].n : 1;
+          return `<div class="q">${esc(c.title)}</div>` + (top.length
+            ? top.map((x, i) => `<div class="r ${i === 0 ? "first" : ""}"><span>${i + 1}. ${esc(x.p.name)}</span><span class="c">${x.n}</span><div class="bar"><i style="width:${Math.round(x.n / max * 100)}%"></i></div></div>`).join("")
+            : `<div class="none">Noch keine Stimmen</div>`);
+        }).join("");
+    } catch (x) { console.error(x); box.textContent = "Der Zwischenstand konnte nicht geladen werden."; }
+  }
+  loadLive();
+  document.getElementById("reload").addEventListener("click", loadLive);
   document.getElementById("add").addEventListener("click", async e => {
     const names = document.getElementById("names").value.split("\n").map(x => x.trim()).filter(Boolean);
     if (!names.length) return err("Bitte mindestens einen Namen eintragen.");
